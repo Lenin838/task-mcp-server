@@ -48,6 +48,74 @@ server.registerTool(
 );
 
 
+// Register tasks resource
+server.registerResource(
+  "all-tasks",
+  "tasks://all",
+  {
+    title: "All Tasks",
+    description: "Provides all tasks stored in the task management application.",
+    mimeType: "application/json",
+  },
+  async (uri) => {
+    try {
+      const tasks = await Task.find().sort({ createdAt: -1 });
+
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(tasks, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error("Failed to read tasks resource:", error);
+      throw error;
+    }
+  }
+);
+
+
+server.registerPrompt(
+  "analyze_task_progress",
+  {
+    title: "Analyze Task Progress",
+    description:
+      "Analyze task completion, pending work, and priorities.",
+  },
+  async () => {
+    return {
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `
+You are an AI task management assistant.
+
+Analyze the user's task information and provide:
+
+1. Total number of tasks.
+2. Number of completed tasks.
+3. Number of pending tasks.
+4. Number of tasks in progress.
+5. Identify high-priority pending tasks.
+6. Recommend which tasks should be completed first.
+
+Explain the analysis clearly and provide practical recommendations.
+
+Use the task data provided by the user as your source of information.
+            `.trim(),
+          },
+        },
+      ],
+    };
+  }
+);
+
+
 server.registerTool(
   "create_task",
   {
@@ -118,12 +186,6 @@ server.registerTool(
       if (status !== undefined) updateData.status = status;
       if (dueDate !== undefined) updateData.dueDate = new Date(dueDate);
 
-      const task = await Task.findByIdAndUpdate(
-        taskId,
-        { $set: updateData },
-        { new: true, runValidators: true }
-      );
-
       if (Object.keys(updateData).length === 0) {
         return {
             content: [
@@ -135,6 +197,13 @@ server.registerTool(
             isError: true,
         };
       }
+
+      const task = await Task.findByIdAndUpdate(
+        taskId,
+        { $set: updateData },
+        { returnDocument: "after", runValidators: true }
+      );
+
 
       if (!task) {
         return {
